@@ -1,0 +1,42 @@
+# Bouwt de firmware bij een nieuwe tag (bijv. v1.2.0) en zet hem in een GitHub Release.
+# De ESP32 haalt daar via OTA version.txt en firmware.bin op.
+name: Release firmware
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code ophalen
+        uses: actions/checkout@v4
+
+      - name: Versie vastleggen
+        run: echo "${GITHUB_REF_NAME}" > Display_test/version.txt
+
+      - name: Firmware bouwen
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.0.2
+          target: esp32s3
+          path: Display_test
+
+      - name: Release-bestanden klaarzetten
+        run: |
+          mkdir dist
+          cp Display_test/build/ESP-comtest.bin dist/firmware.bin
+          echo "${GITHUB_REF_NAME}" > dist/version.txt
+
+      - name: GitHub Release maken
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/firmware.bin
+            dist/version.txt
+          generate_release_notes: true

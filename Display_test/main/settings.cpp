@@ -1,0 +1,81 @@
+#include "settings.h"
+
+#include <string.h>
+
+#include "esp_log.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+
+// Lokale builds gebruiken secrets.h; builds op GitHub hebben dat bestand niet
+// en vallen terug op het voorbeeld (met placeholders).
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
+
+static const char *TAG = "SETTINGS";
+static const char *NVS_NS = "settings";
+
+static bool is_placeholder(const char *s)
+{
+    return s[0] == '\0' || strstr(s, "JOUW") != nullptr;
+}
+
+static std::string nvs_read(nvs_handle_t h, const char *key)
+{
+    size_t len = 0;
+    if (nvs_get_str(h, key, nullptr, &len) != ESP_OK || len == 0)
+        return "";
+    std::string s(len, '\0');
+    nvs_get_str(h, key, s.data(), &len);
+    s.resize(len - 1); // zonder afsluitende '\0'
+    return s;
+}
+
+static void nvs_init()
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND)
+    {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+}
+
+bool settings_load(Settings &out)
+{
+    nvs_init();
+
+    nvs_handle_t h;
+    ESP_ERROR_CHECK(nvs_open(NVS_NS, NVS_READWRITE, &h));
+
+    if (!is_placeholder(WIFI_SSID) && !is_placeholder(CALENDAR_ICS_URL))
+    {
+        out.wifi_ssid = WIFI_SSID;
+        out.wifi_password = WIFI_PASSWORD;
+        out.calendar_url = CALENDAR_ICS_URL;
+
+        // Alleen schrijven als er iets veranderd is (spaart de flash)
+        if (nvs_read(h, "ssid") != out.wifi_ssid || nvs_read(h, "pass") != out.wifi_password ||
+            nvs_read(h, "ics") != out.calendar_url)
+        {
+            nvs_set_str(h, "ssid", out.wifi_ssid.c_str());
+            nvs_set_str(h, "pass", out.wifi_password.c_str());
+            nvs_set_str(h, "ics", out.calendar_url.c_str());
+            nvs_commit(h);
+            ESP_LOGI(TAG, "Instellingen uit secrets.h opgeslagen in NVS");
+        }
+    }
+    else
+    {
+        out.wifi_ssid = nvs_read(h, "ssid");
+        out.wifi_password = nvs_read(h, "pass");
+        out.calendar_url = nvs_read(h, "ics");
+        ESP_LOGI(TAG, "Instellingen gelezen uit NVS (%s)", out.wifi_ssid.empty() ? "leeg" : "ok");
+    }
+
+    nvs_close(h);
+    return !out.wifi_ssid.empty() && !out.calendar_url.empty();
+}

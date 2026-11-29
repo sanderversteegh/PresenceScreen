@@ -1,0 +1,11 @@
+# Alleen het PresenceScreen-project (Display_test) en de workflow horen in de repo
+
+# Lokale bestanden
+.vscode/
+Data.url
+
+# Ander project
+Template/
+
+# Demo's, datasheets en libraries van de fabrikant
+Display_test/4.0inch_ESP32-4848S040/
