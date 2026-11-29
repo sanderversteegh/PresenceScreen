@@ -17,3 +17,8 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # Google stuurt GTS Root R1 kruisgetekend door de (verwijderde) GlobalSign Root CA
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y
+
+# Scherm niet laten flikkeren tijdens flash-schrijven (OTA, NVS): code draait
+# vanuit PSRAM en de RGB-interrupt blijft actief als de flash-cache uit staat
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+CONFIG_LCD_RGB_ISR_IRAM_SAFE=y

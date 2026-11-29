@@ -72,6 +72,20 @@ static bool is_newer(const char *latest, const char *current)
     return false;
 }
 
+static bool same_version(const char *a, const char *b)
+{
+    int x[3], y[3];
+    return parse_version(a, x) && parse_version(b, y) && x[0] == y[0] && x[1] == y[1] && x[2] == y[2];
+}
+
+static bool is_rolled_back(const char *version)
+{
+    const esp_partition_t *invalid = esp_ota_get_last_invalid_partition();
+    esp_app_desc_t desc;
+    return invalid && esp_ota_get_partition_description(invalid, &desc) == ESP_OK &&
+           same_version(desc.version, version);
+}
+
 static void base_http_config(esp_http_client_config_t &cfg, const char *url)
 {
     cfg = {};
@@ -142,6 +156,14 @@ void ota_check_and_update(const char *github_repo, ota_status_cb_t status)
     if (!is_newer(latest.c_str(), current))
     {
         ESP_LOGI(TAG, "Firmware is actueel (%s, nieuwste release %s)", current, latest.c_str());
+        return;
+    }
+
+    // Deze versie is eerder geïnstalleerd en teruggedraaid: niet opnieuw proberen
+    // (anders volgt een eindeloze lus van updaten en terugdraaien)
+    if (is_rolled_back(latest.c_str()))
+    {
+        ESP_LOGW(TAG, "Release %s is eerder teruggedraaid, wordt overgeslagen", latest.c_str());
         return;
     }
 

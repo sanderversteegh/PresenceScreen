@@ -51,10 +51,13 @@ static void app_task(void *)
     ui_set_version(ota_current_version());
 
     lcd_backlight(true);
+
+    // Eerst de instellingen: dat initialiseert NVS, en de WiFi-driver heeft NVS nodig
+    Settings settings;
+    bool have_settings = settings_load(settings);
     net_init();
 
-    Settings settings;
-    if (!settings_load(settings))
+    if (!have_settings)
         portal_run(settings, 0); // nog niets ingesteld: wachten op het portaal
 
     show_status("Verbinden met WiFi...", false);
