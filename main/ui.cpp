@@ -1,6 +1,7 @@
 #include "ui.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <string>
 
 #include "freertos/FreeRTOS.h"
@@ -269,6 +270,70 @@ void ui_show_events(const std::vector<CalEvent> &events)
     else
         snprintf(status, sizeof(status), "Bijgewerkt %02d:%02d", tm.tm_hour, tm.tm_min);
     ui_set_status(status);
+}
+
+void ui_show_setup(const char *ap_ssid, const char *ap_pass, const char *address)
+{
+    lv_obj_clean(s_list);
+
+    lv_obj_t *box = lv_obj_create(s_list);
+    plain_container(box);
+    lv_obj_set_size(box, lv_pct(100), 320);
+
+    lv_obj_t *title = make_label(box, &lv_font_montserrat_20, COL_TEXT);
+    lv_label_set_text(title, "Instellen via je telefoon");
+    lv_obj_set_pos(title, 4, 4);
+
+    // QR-code om direct met het netwerk te verbinden (camera-app op iOS/Android)
+    lv_obj_t *qr_bg = lv_obj_create(box);
+    plain_container(qr_bg);
+    lv_obj_set_size(qr_bg, 180, 180);
+    lv_obj_set_pos(qr_bg, 4, 48);
+    lv_obj_set_style_bg_color(qr_bg, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(qr_bg, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(qr_bg, 10, 0);
+
+    char qr_data[96];
+    snprintf(qr_data, sizeof(qr_data), "WIFI:T:WPA;S:%s;P:%s;;", ap_ssid, ap_pass);
+    lv_obj_t *qr = lv_qrcode_create(qr_bg);
+    lv_qrcode_set_size(qr, 160);
+    lv_qrcode_set_dark_color(qr, lv_color_black());
+    lv_qrcode_set_light_color(qr, lv_color_white());
+    lv_qrcode_update(qr, qr_data, strlen(qr_data));
+    lv_obj_center(qr);
+
+    lv_obj_t *hint = make_label(box, &lv_font_montserrat_14, COL_MUTED);
+    lv_label_set_text(hint, "Scan met de camera");
+    lv_obj_set_width(hint, 180);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(hint, 4, 236);
+
+    // Uitleg rechts
+    lv_obj_t *col = lv_obj_create(box);
+    plain_container(col);
+    lv_obj_set_size(col, 236, 260);
+    lv_obj_set_pos(col, 204, 48);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, 4, 0);
+
+    auto line = [col](const lv_font_t *font, lv_color_t color, const char *text, int gap_before)
+    {
+        lv_obj_t *l = make_label(col, font, color);
+        lv_label_set_text(l, text);
+        lv_obj_set_width(l, lv_pct(100));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_style_pad_top(l, gap_before, 0);
+    };
+
+    char pass_text[40];
+    snprintf(pass_text, sizeof(pass_text), "Wachtwoord: %s", ap_pass);
+
+    line(&lv_font_montserrat_14, COL_MUTED, "1. Verbind met WiFi-netwerk", 0);
+    line(&lv_font_montserrat_20, COL_TEXT, ap_ssid, 0);
+    line(&lv_font_montserrat_14, COL_TEXT, pass_text, 0);
+    line(&lv_font_montserrat_14, COL_MUTED, "2. Open in de browser", 18);
+    line(&lv_font_montserrat_20, COL_ACCENT, address, 0);
+    line(&lv_font_montserrat_14, COL_DIM, "Meestal opent de pagina vanzelf.", 0);
 }
 
 void ui_refresh_now()

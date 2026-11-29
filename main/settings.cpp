@@ -44,6 +44,29 @@ static void nvs_init()
     ESP_ERROR_CHECK(err);
 }
 
+// FNV-1a over de waarden uit secrets.h, om te zien of die sinds de vorige keer veranderd zijn
+static uint32_t secrets_hash()
+{
+    uint32_t h = 2166136261u;
+    for (const char *s : {WIFI_SSID, WIFI_PASSWORD, CALENDAR_ICS_URL})
+    {
+        for (const char *p = s;; p++)
+        {
+            h = (h ^ (uint8_t)*p) * 16777619u;
+            if (*p == '\0')
+                break;
+        }
+    }
+    return h;
+}
+
+static void write_all(nvs_handle_t h, const Settings &s)
+{
+    nvs_set_str(h, "ssid", s.wifi_ssid.c_str());
+    nvs_set_str(h, "pass", s.wifi_password.c_str());
+    nvs_set_str(h, "ics", s.calendar_url.c_str());
+}
+
 bool settings_load(Settings &out)
 {
     nvs_init();
@@ -53,29 +76,35 @@ bool settings_load(Settings &out)
 
     if (!is_placeholder(WIFI_SSID) && !is_placeholder(CALENDAR_ICS_URL))
     {
-        out.wifi_ssid = WIFI_SSID;
-        out.wifi_password = WIFI_PASSWORD;
-        out.calendar_url = CALENDAR_ICS_URL;
-
-        // Alleen schrijven als er iets veranderd is (spaart de flash)
-        if (nvs_read(h, "ssid") != out.wifi_ssid || nvs_read(h, "pass") != out.wifi_password ||
-            nvs_read(h, "ics") != out.calendar_url)
+        // Alleen schrijven als secrets.h veranderd is; anders blijven de waarden
+        // die via het instelportaal zijn ingevoerd staan
+        uint32_t hash = secrets_hash(), stored = 0;
+        if (nvs_get_u32(h, "sec", &stored) != ESP_OK || stored != hash)
         {
-            nvs_set_str(h, "ssid", out.wifi_ssid.c_str());
-            nvs_set_str(h, "pass", out.wifi_password.c_str());
-            nvs_set_str(h, "ics", out.calendar_url.c_str());
+            write_all(h, Settings{WIFI_SSID, WIFI_PASSWORD, CALENDAR_ICS_URL});
+            nvs_set_u32(h, "sec", hash);
             nvs_commit(h);
             ESP_LOGI(TAG, "Instellingen uit secrets.h opgeslagen in NVS");
         }
     }
-    else
-    {
-        out.wifi_ssid = nvs_read(h, "ssid");
-        out.wifi_password = nvs_read(h, "pass");
-        out.calendar_url = nvs_read(h, "ics");
-        ESP_LOGI(TAG, "Instellingen gelezen uit NVS (%s)", out.wifi_ssid.empty() ? "leeg" : "ok");
-    }
+
+    out.wifi_ssid = nvs_read(h, "ssid");
+    out.wifi_password = nvs_read(h, "pass");
+    out.calendar_url = nvs_read(h, "ics");
+    ESP_LOGI(TAG, "Instellingen gelezen uit NVS (%s)", out.wifi_ssid.empty() ? "leeg" : "ok");
 
     nvs_close(h);
     return !out.wifi_ssid.empty() && !out.calendar_url.empty();
+}
+
+bool settings_save(const Settings &s)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK)
+        return false;
+    write_all(h, s);
+    esp_err_t err = nvs_commit(h);
+    nvs_close(h);
+    ESP_LOGI(TAG, "Instellingen opgeslagen via portaal");
+    return err == ESP_OK;
 }

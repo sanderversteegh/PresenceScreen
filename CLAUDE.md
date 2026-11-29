@@ -16,8 +16,9 @@ ESP32-S3 met een 4" 480x480 scherm (ESP32-4848S040, ST7701S, RGB-interface). Het
 | `main/board_config.h` | Alle pinnen en de schermresolutie |
 | `main/ui.cpp` | LVGL 9 in **direct mode** op de framebuffer van het panel. Header met klok, maximaal 5 kaartjes, statusregel, versie rechtsonder |
 | `main/calendar.cpp` | Haalt de geheime iCal-URL op (streaming parser met line-unfolding) en vouwt `RRULE` zelf uit (DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, COUNT, UNTIL, BYDAY met ordinals), met `EXDATE` en `RECURRENCE-ID`-overrides. Horizon 90 dagen. Eén regel per dag |
-| `main/net.cpp` | WiFi STA (reconnect) + SNTP |
-| `main/settings.cpp` | Leest `secrets.h` als die bestaat en is ingevuld, en schrijft de waarden naar NVS (namespace `settings`). Zonder secrets (CI-build) leest hij ze uit NVS |
+| `main/net.cpp` | WiFi STA (reconnect), SNTP, scannen en eigen access point voor het portaal |
+| `main/portal.cpp` | Instelportaal als WiFi niet lukt of er nog geen instellingen zijn: AP `PresenceScreen-XXXX` (WPA2, willekeurig wachtwoord op het scherm + QR-code), DNS die alles naar 192.168.4.1 stuurt (captive portal) en een formulier voor WiFi + agenda-URL. Na opslaan herstart; zonder bezoek na 10 min herstart om opnieuw te verbinden |
+| `main/settings.cpp` | Instellingen in NVS (namespace `settings`). Een ingevulde `secrets.h` wordt alleen naar NVS geschreven als die veranderd is (hash in sleutel `sec`), zodat wijzigingen via het portaal blijven staan |
 | `main/ota.cpp` | Leest `version.txt` uit `releases/latest`, vergelijkt semver en installeert `firmware.bin` met `esp_https_ota` (voortgang op het scherm). Rollback als WiFi faalt bij de eerste boot na een update |
 | `partitions.csv` | nvs, otadata, phy_init, ota_0 (4 MB), ota_1 (4 MB) |
 | `.github/workflows/release.yml` | Bij een tag `v*.*.*`: bouwen met `espressif/esp-idf-ci-action` (IDF v6.0.2) en een Release met `firmware.bin` + `version.txt` |
@@ -26,7 +27,7 @@ ESP32-S3 met een 4" 480x480 scherm (ESP32-4848S040, ST7701S, RGB-interface). Het
 
 - `main/secrets.h` staat in `.gitignore` en mag **nooit** in git. `main/secrets.example.h` is het sjabloon met placeholders (`JOUW_...`).
 - Lokale build + USB-flash → de waarden gaan in NVS. OTA-builds (GitHub) bevatten geen secrets, want de repo en de `.bin` zijn openbaar.
-- WiFi of de agenda-URL wijzigen kan alleen via `secrets.h` + USB-flash.
+- WiFi of de agenda-URL wijzigen kan via het instelportaal (verschijnt als WiFi niet lukt) of via een gewijzigde `secrets.h` + USB-flash.
 - Controleer vóór elke commit dat er geen echte WiFi-gegevens of `private-...` iCal-URL in de gestagede bestanden zitten.
 
 ## Bouwen en flashen (Windows)

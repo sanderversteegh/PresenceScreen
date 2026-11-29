@@ -6,12 +6,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 
 #include "calendar.h"
 #include "lcd.h"
 #include "net.h"
 #include "ota.h"
+#include "portal.h"
 #include "settings.h"
 #include "ui.h"
 
@@ -25,6 +27,11 @@ static const char *TAG = "APP";
 // GitHub repo (eigenaar/naam) met de firmware releases
 #define OTA_GITHUB_REPO     "sanderversteegh/PresenceScreen"
 #define OTA_CHECK_HOURS     6
+
+// Instelportaal: na zoveel minuten zonder bezoek opnieuw proberen te verbinden
+#define PORTAL_RETRY_MINUTES    10
+// Tijdens gebruik: na zoveel minuten zonder WiFi herstarten (daarna eventueel het portaal)
+#define OFFLINE_RESTART_MINUTES 10
 
 static void show_status(const char *text, bool error)
 {
@@ -43,16 +50,14 @@ static void app_task(void *)
     ui_init(fb);
     ui_set_version(ota_current_version());
 
+    lcd_backlight(true);
+    net_init();
+
     Settings settings;
     if (!settings_load(settings))
-    {
-        show_status("Geen instellingen: flash eerst via USB met secrets.h", true);
-        lcd_backlight(true);
-        ui_run_for(UINT32_MAX);
-    }
+        portal_run(settings, 0); // nog niets ingesteld: wachten op het portaal
 
     show_status("Verbinden met WiFi...", false);
-    lcd_backlight(true);
 
     if (net_connect(settings.wifi_ssid.c_str(), settings.wifi_password.c_str(), 30000))
     {
@@ -67,7 +72,7 @@ static void app_task(void *)
             vTaskDelay(pdMS_TO_TICKS(2000));
             ota_rollback();
         }
-        show_status("WiFi verbinding mislukt, blijft proberen...", true);
+        portal_run(settings, PORTAL_RETRY_MINUTES);
     }
 
     show_status("Tijd synchroniseren...", false);
@@ -75,13 +80,24 @@ static void app_task(void *)
 
     int64_t last_ota_check_us = 0;
     bool ota_checked = false;
+    int64_t offline_since_us = 0;
 
     while (true)
     {
         uint32_t next_ms = REFRESH_MINUTES * 60 * 1000;
 
+        if (net_is_connected())
+            offline_since_us = 0;
+
         if (!net_is_connected())
         {
+            // Lang geen WiFi: herstarten, dan volgt zo nodig het instelportaal
+            int64_t now_us = esp_timer_get_time();
+            if (offline_since_us == 0)
+                offline_since_us = now_us;
+            else if (now_us - offline_since_us > (int64_t)OFFLINE_RESTART_MINUTES * 60 * 1000000)
+                esp_restart();
+
             ui_set_status("Geen WiFi verbinding", true);
             next_ms = 30 * 1000;
         }
