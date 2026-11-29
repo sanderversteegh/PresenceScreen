@@ -1,4 +1,10 @@
-# Alleen het PresenceScreen-project (Display_test) en de workflow horen in de repo
+# ===== PresenceScreen =====
+
+# Eigen WiFi-wachtwoord en agenda-URL (komen via USB-flash in de NVS)
+main/secrets.h
+
+# Wordt door GitHub Actions aangemaakt met de tag als versie
+version.txt
 
 # Lokale bestanden
 .vscode/
@@ -7,5 +13,100 @@ Data.url
 # Ander project
 Template/
 
+# Oude projectmap (wordt nog door VS Code vastgehouden)
+Display_test/
+
 # Demo's, datasheets en libraries van de fabrikant
-Display_test/4.0inch_ESP32-4848S040/
+4.0inch_ESP32-4848S040/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Directory metadata
+.directory
+
+# Temporary files
+*~
+*.swp
+*.swo
+*.bak
+*.tmp
+
+# Log files
+*.log
+
+# Build artifacts
+**/build/
+build/
+*.o
+*.a
+*.out
+*.exe
+
+# ESP-IDF generated build files
+*.bin
+*.elf
+*.map
+flasher_args.json
+
+# IMPORTANT:
+# sdkconfig is intentionally NOT ignored.
+# It contains the project configuration and is committed.
+
+sdkconfig.old
+sdkconfig.defaults.old
+
+# ESP-IDF dependencies
+components/.idf/
+**/components/.idf/
+managed_components/
+
+# Local ESP-IDF installation/tools
+.espressif/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
+Makefile
+
+# Ninja
+.ninja_deps
+.ninja_log
+.ninja/
+
+# Python
+*.pyc
+*.pyo
+*.pyd
+__pycache__/
+*.egg-info/
+dist/
+
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Language servers
+.clangd/
+.ccls-cache/
+compile_commands.json
+
+# VS Code
+.vscode/
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# User-specific configuration
+*.user
+*.workspace
+*.suo
+*.sln.docstates

@@ -10,4 +10,4 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/version.txt")
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(ESP-comtest)
+project(PresenceScreen)
