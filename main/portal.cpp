@@ -130,6 +130,23 @@ static const char *PAGE_HEAD =
 
 static const char *PAGE_TAIL = "</main></body></html>";
 
+static std::string format_time(int minutes)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%02d:%02d", minutes / 60, minutes % 60);
+    return buf;
+}
+
+// "HH:MM" -> minuten na middernacht, of -1 als het geen geldige tijd is
+static int parse_time(const std::string &s)
+{
+    int h, m;
+    char extra;
+    if (sscanf(s.c_str(), "%d:%d%c", &h, &m, &extra) != 2 || h < 0 || h > 23 || m < 0 || m > 59)
+        return -1;
+    return h * 60 + m;
+}
+
 static std::string form_page(const std::string &error, const std::string &ssid)
 {
     std::string h = PAGE_HEAD;
@@ -157,6 +174,12 @@ static std::string form_page(const std::string &error, const std::string &ssid)
         h += " required>";
     else
         h += "><small>Leeg laten = huidige URL houden.</small>";
+
+    h += "<label for=\"off\">Scherm uit om</label>"
+         "<input id=\"off\" name=\"off\" type=\"time\" required value=\"" + format_time(s_current.screen_off_min) + "\">"
+         "<label for=\"on\">Scherm weer aan om</label>"
+         "<input id=\"on\" name=\"on\" type=\"time\" required value=\"" + format_time(s_current.screen_on_min) + "\">"
+         "<small>Twee dezelfde tijden = scherm altijd aan.</small>";
 
     h += "<button type=\"submit\">Opslaan en herstarten</button></form>";
     h += std::string("<footer>Firmware ") + ota_current_version() + "</footer>";
@@ -253,6 +276,8 @@ static esp_err_t save_post(httpd_req_t *req)
     std::string ssid = form_field(body, "ssid");
     std::string pass = form_field(body, "pass");
     std::string ics = form_field(body, "ics");
+    int screen_off = parse_time(form_field(body, "off"));
+    int screen_on = parse_time(form_field(body, "on"));
 
     // Spaties rond de URL weghalen (kopiëren/plakken)
     while (!ics.empty() && isspace((unsigned char)ics.back()))
@@ -274,9 +299,14 @@ static esp_err_t save_post(httpd_req_t *req)
     if (ics.rfind("https://", 0) != 0)
         return send_html(req, form_page("De agenda-URL moet beginnen met https://", ssid));
 
+    if (screen_off < 0 || screen_on < 0)
+        return send_html(req, form_page("Vul geldige tijden in voor het scherm (uu:mm).", ssid));
+
     s.wifi_ssid = ssid;
     s.wifi_password = pass;
     s.calendar_url = ics;
+    s.screen_off_min = screen_off;
+    s.screen_on_min = screen_on;
     if (!settings_save(s))
         return send_html(req, form_page("Opslaan mislukt, probeer het opnieuw.", ssid));
 
@@ -310,7 +340,7 @@ static void start_http()
 
 // ---------------------------------------------------------------------------
 
-void portal_run(const Settings &current, int retry_after_minutes)
+void portal_run(const Settings &current, int retry_after_minutes, const char *reason)
 {
     s_current = current;
 
@@ -330,7 +360,7 @@ void portal_run(const Settings &current, int retry_after_minutes)
     start_http();
 
     ui_show_setup(ap_ssid, ap_pass, PORTAL_ADDR);
-    ui_set_status(current.wifi_ssid.empty() ? "Nog geen instellingen" : "Kan geen verbinding maken met de WiFi", true);
+    ui_set_status(reason, true);
     ui_refresh_now();
 
     int64_t last_activity_us = esp_timer_get_time();

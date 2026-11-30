@@ -60,11 +60,29 @@ static uint32_t secrets_hash()
     return h;
 }
 
-static void write_all(nvs_handle_t h, const Settings &s)
+static void write_strings(nvs_handle_t h, const Settings &s)
 {
     nvs_set_str(h, "ssid", s.wifi_ssid.c_str());
     nvs_set_str(h, "pass", s.wifi_password.c_str());
     nvs_set_str(h, "ics", s.calendar_url.c_str());
+}
+
+static int read_minutes(nvs_handle_t h, const char *key, int fallback)
+{
+    uint16_t v = 0;
+    if (nvs_get_u16(h, key, &v) != ESP_OK || v >= 24 * 60)
+        return fallback;
+    return v;
+}
+
+bool settings_screen_off_at(const Settings &s, int minute_of_day)
+{
+    int off = s.screen_off_min, on = s.screen_on_min;
+    if (off == on)
+        return false;
+    if (off < on)
+        return minute_of_day >= off && minute_of_day < on;
+    return minute_of_day >= off || minute_of_day < on; // over middernacht
 }
 
 bool settings_load(Settings &out)
@@ -81,7 +99,7 @@ bool settings_load(Settings &out)
         uint32_t hash = secrets_hash(), stored = 0;
         if (nvs_get_u32(h, "sec", &stored) != ESP_OK || stored != hash)
         {
-            write_all(h, Settings{WIFI_SSID, WIFI_PASSWORD, CALENDAR_ICS_URL});
+            write_strings(h, Settings{WIFI_SSID, WIFI_PASSWORD, CALENDAR_ICS_URL});
             nvs_set_u32(h, "sec", hash);
             nvs_commit(h);
             ESP_LOGI(TAG, "Instellingen uit secrets.h opgeslagen in NVS");
@@ -91,6 +109,9 @@ bool settings_load(Settings &out)
     out.wifi_ssid = nvs_read(h, "ssid");
     out.wifi_password = nvs_read(h, "pass");
     out.calendar_url = nvs_read(h, "ics");
+    Settings defaults;
+    out.screen_off_min = read_minutes(h, "off", defaults.screen_off_min);
+    out.screen_on_min = read_minutes(h, "on", defaults.screen_on_min);
     ESP_LOGI(TAG, "Instellingen gelezen uit NVS (%s)", out.wifi_ssid.empty() ? "leeg" : "ok");
 
     nvs_close(h);
@@ -102,7 +123,9 @@ bool settings_save(const Settings &s)
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK)
         return false;
-    write_all(h, s);
+    write_strings(h, s);
+    nvs_set_u16(h, "off", (uint16_t)s.screen_off_min);
+    nvs_set_u16(h, "on", (uint16_t)s.screen_on_min);
     esp_err_t err = nvs_commit(h);
     nvs_close(h);
     ESP_LOGI(TAG, "Instellingen opgeslagen via portaal");

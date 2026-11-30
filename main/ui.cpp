@@ -40,6 +40,7 @@ static lv_obj_t *s_date;
 static lv_obj_t *s_list;
 static lv_obj_t *s_status;
 static lv_obj_t *s_version;
+static lv_obj_t *s_blank;
 static int s_last_minute = -1;
 
 // ---------------------------------------------------------------------------
@@ -334,6 +335,24 @@ void ui_show_setup(const char *ap_ssid, const char *ap_pass, const char *address
     line(&lv_font_montserrat_14, COL_MUTED, "2. Open in de browser", 18);
     line(&lv_font_montserrat_20, COL_ACCENT, address, 0);
     line(&lv_font_montserrat_14, COL_DIM, "Meestal opent de pagina vanzelf.", 0);
+}
+
+void ui_set_blank(bool blank)
+{
+    if (!s_blank)
+    {
+        // Zwart vlak over alles heen (top layer ligt boven elk scherm)
+        s_blank = lv_obj_create(lv_layer_top());
+        plain_container(s_blank);
+        lv_obj_set_size(s_blank, LCD_H_RES, LCD_V_RES);
+        lv_obj_set_style_bg_color(s_blank, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(s_blank, LV_OPA_COVER, 0);
+    }
+    if (blank)
+        lv_obj_remove_flag(s_blank, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(s_blank, LV_OBJ_FLAG_HIDDEN);
+    lv_refr_now(nullptr);
 }
 
 void ui_refresh_now()

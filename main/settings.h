@@ -7,7 +7,15 @@ struct Settings
     std::string wifi_ssid;
     std::string wifi_password;
     std::string calendar_url;
+
+    // Scherm uit tussen deze tijden (minuten na middernacht, lokale tijd).
+    // Mag over middernacht heen lopen. Gelijke tijden = scherm altijd aan.
+    int screen_off_min = 19 * 60;
+    int screen_on_min = 7 * 60;
 };
+
+// true als het scherm op dit moment (minuten na middernacht) uit moet staan
+bool settings_screen_off_at(const Settings &s, int minute_of_day);
 
 // Laadt de instellingen uit NVS.
 // - Is de firmware gebouwd met een ingevulde secrets.h (lokale build), dan worden

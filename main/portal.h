@@ -8,4 +8,5 @@
 // zo lang niemand met het portaal verbonden is geweest, zodat het opnieuw
 // probeert met het bekende netwerk te verbinden (bijv. na een stroomstoring
 // waarbij de router later opstart).
-[[noreturn]] void portal_run(const Settings &current, int retry_after_minutes);
+// `reason` staat in de statusregel (bijv. waarom het portaal open is).
+[[noreturn]] void portal_run(const Settings &current, int retry_after_minutes, const char *reason);

@@ -18,6 +18,7 @@ ESP32-S3 met een 4" 480x480 scherm (ESP32-4848S040, ST7701S, RGB-interface). Het
 | `main/calendar.cpp` | Haalt de geheime iCal-URL op (streaming parser met line-unfolding) en vouwt `RRULE` zelf uit (DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, COUNT, UNTIL, BYDAY met ordinals), met `EXDATE` en `RECURRENCE-ID`-overrides. Horizon 90 dagen. Eén regel per dag |
 | `main/net.cpp` | WiFi STA (reconnect), SNTP, scannen en eigen access point voor het portaal |
 | `main/portal.cpp` | Instelportaal als WiFi niet lukt of er nog geen instellingen zijn: AP `PresenceScreen-XXXX` (WPA2, willekeurig wachtwoord op het scherm + QR-code), DNS die alles naar 192.168.4.1 stuurt (captive portal) en een formulier voor WiFi + agenda-URL. Na opslaan herstart; zonder bezoek na 10 min herstart om opnieuw te verbinden |
+| `main/touch.cpp` | GT911 via I2C (SDA 19, SCL 45, adres 0x5D of 0x14, geen INT/RST). Alleen aanraken ja/nee: bij opstarten 3 s venster, 2 s vasthouden opent het instelportaal |
 | `main/settings.cpp` | Instellingen in NVS (namespace `settings`). Een ingevulde `secrets.h` wordt alleen naar NVS geschreven als die veranderd is (hash in sleutel `sec`), zodat wijzigingen via het portaal blijven staan |
 | `main/ota.cpp` | Leest `version.txt` uit `releases/latest`, vergelijkt semver en installeert `firmware.bin` met `esp_https_ota` (voortgang op het scherm). Rollback als WiFi faalt bij de eerste boot na een update |
 | `partitions.csv` | nvs, otadata, phy_init, ota_0 (4 MB), ota_1 (4 MB) |
@@ -59,6 +60,7 @@ Het pushen van een tag start een openbare release. Doe dit alleen als de gebruik
 - **sdkconfig** staat in git. Nieuwe opties ook in `sdkconfig.defaults` zetten. Die geldt alleen voor opties die nog niet in `sdkconfig` staan, dus bestaande opties direct in `sdkconfig` aanpassen.
 - LVGL komt via de component manager (`main/idf_component.yml`, `dependencies.lock` staat in git). Montserrat-fonts 14/20/28 staan aan in de config; gebruik in LVGL 9.6 `lv_obj_set_scrollable()` in plaats van `lv_obj_remove_flag(..., SCROLLABLE)`.
 - De app is ~1,4 MB. De OTA-slots zijn 4 MB.
+- Scherm 's nachts uit (standaard 19:00–07:00, instelbaar in het portaal, NVS-sleutels `off`/`on` in minuten): backlight uit + zwart vlak op de LVGL top layer.
 - Tijdzone staat vast op Europe/Amsterdam; `TZID` in iCal wordt als lokale tijd behandeld.
 - Display: kleurvolgorde/spiegeling via `0x36` (MADCTL) in de init-tabel in `lcd.cpp`.
 - Lokaal en niet in git: `4.0inch_ESP32-4848S040/` (demo's en datasheets van de fabrikant, met de originele Arduino-code als referentie), `Template/`, `Data.url`.
