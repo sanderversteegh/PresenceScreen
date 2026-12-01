@@ -31,6 +31,9 @@ struct CountInfo
 // IMAP over TLS (poort 993): aantal ongelezen berichten in INBOX
 CountInfo mail_unread(const std::string &host, int port, const std::string &user, const std::string &pass);
 
+// Nextcloud Mail: ongelezen berichten in de inbox van alle mailaccounts in Nextcloud
+CountInfo nc_mail_unread(const std::string &base_url, const std::string &user, const std::string &app_pass);
+
 // Nextcloud Talk: ongelezen berichten over alle gesprekken
 CountInfo talk_unread(const std::string &base_url, const std::string &user, const std::string &app_pass);
 

@@ -210,17 +210,18 @@ static std::string form_page(const std::string &error, const std::string &ssid)
     h += "<small>Google Cloud Console: zet de Routes API aan en maak een API-sleutel. "
          "Beperk de sleutel tot de Routes API.</small>";
 
-    h += "<h2>Mail (IMAP)</h2>";
+    h += "<h2>Nextcloud (Talk en Mail)</h2>";
+    text_field("nc_url", "Nextcloud-adres", s_current.nc_url, "url", "https://cloud.example.nl", "");
+    text_field("nc_user", "Gebruikersnaam", s_current.nc_user, "text", "", "");
+    secret_field("nc_pass", "App-wachtwoord", s_current.nc_pass);
+    h += "<small>Maak in Nextcloud een app-wachtwoord aan via Instellingen &rarr; Beveiliging.</small>";
+
+    h += "<h2>Eigen mailserver (optioneel)</h2><p>Leeg laten = ongelezen mail uit Nextcloud Mail.</p>";
     text_field("imap_host", "IMAP-server", s_current.imap_host, "text", "imap.example.nl", "Alleen versleuteld (TLS).");
     text_field("imap_port", "Poort", std::to_string(s_current.imap_port), "number", "993", "");
     text_field("imap_user", "Gebruikersnaam", s_current.imap_user, "text", "", "");
     secret_field("imap_pass", "Wachtwoord", s_current.imap_pass);
 
-    h += "<h2>Nextcloud Talk</h2>";
-    text_field("nc_url", "Nextcloud-adres", s_current.nc_url, "url", "https://cloud.example.nl", "");
-    text_field("nc_user", "Gebruikersnaam", s_current.nc_user, "text", "", "");
-    secret_field("nc_pass", "App-wachtwoord", s_current.nc_pass);
-    h += "<small>Maak in Nextcloud een app-wachtwoord aan via Instellingen &rarr; Beveiliging.</small>";
 
     h += "<button type=\"submit\">Opslaan en herstarten</button></form>";
     h += std::string("<footer>Firmware ") + ota_current_version() + "</footer>";

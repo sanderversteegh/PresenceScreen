@@ -102,11 +102,29 @@ static HttpResponse http_request(const std::string &url,
     if (!post_body.empty())
         esp_http_client_set_method(c, HTTP_METHOD_POST);
 
-    esp_err_t err = esp_http_client_open(c, post_body.size());
-    if (err == ESP_OK && !post_body.empty() &&
-        esp_http_client_write(c, post_body.data(), post_body.size()) != (int)post_body.size())
-        err = ESP_FAIL;
-    if (err == ESP_OK && esp_http_client_fetch_headers(c) >= 0)
+    // Openen en headers lezen; doorverwijzingen (bij GET) volgen
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < 4; attempt++)
+    {
+        err = esp_http_client_open(c, post_body.size());
+        if (err == ESP_OK && !post_body.empty() &&
+            esp_http_client_write(c, post_body.data(), post_body.size()) != (int)post_body.size())
+            err = ESP_FAIL;
+        if (err == ESP_OK && esp_http_client_fetch_headers(c) < 0)
+            err = ESP_FAIL;
+        if (err != ESP_OK)
+            break;
+
+        int status = esp_http_client_get_status_code(c);
+        bool redirect = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+        if (!redirect || !post_body.empty() || attempt == 3)
+            break;
+        esp_http_client_flush_response(c, nullptr);
+        if (esp_http_client_set_redirection(c) != ESP_OK)
+            break;
+        esp_http_client_close(c);
+    }
+    if (err == ESP_OK)
     {
         r.ok = true;
         r.status = esp_http_client_get_status_code(c);
@@ -149,10 +167,13 @@ RainInfo rain_fetch(const std::string &location)
         info.error = "Kantoorlocatie niet ingesteld";
         return info;
     }
-    std::string lat = location.substr(0, location.find(','));
-    std::string lon = location.substr(location.find(',') + 1);
+    // Buienradar wil hoogstens 2 decimalen (anders een doorverwijzing naar afgeronde waarden)
+    double lat = 0, lon = 0;
+    sscanf(location.c_str(), "%lf,%lf", &lat, &lon);
+    char url[128];
+    snprintf(url, sizeof(url), "https://gpsgadget.buienradar.nl/data/raintext?lat=%.2f&lon=%.2f", lat, lon);
 
-    HttpResponse r = http_request("https://gpsgadget.buienradar.nl/data/raintext?lat=" + lat + "&lon=" + lon, {}, "", 4096);
+    HttpResponse r = http_request(url, {}, "", 4096);
     if (!r.ok || r.status != 200)
     {
         info.error = r.ok ? "Buienradar: HTTP " + std::to_string(r.status) : "Buienradar: " + r.error;
@@ -350,48 +371,58 @@ CountInfo mail_unread(const std::string &host, int port, const std::string &user
 }
 
 // ---------------------------------------------------------------------------
-// Nextcloud Talk
+// Nextcloud (Talk en Mail)
 // ---------------------------------------------------------------------------
+
+// GET op Nextcloud met app-wachtwoord. Zet bij een fout `error` en geeft false terug.
+// OCS-APIRequest is ook nodig voor de Mail-API: zonder die header weigert Nextcloud
+// het verzoek (CSRF-controle).
+static bool nc_get(const std::string &base_url, const std::string &user, const std::string &app_pass,
+                   const std::string &path, size_t max_body, std::string &body, std::string &error)
+{
+    if (base_url.empty() || user.empty())
+    {
+        error = "Niet ingesteld";
+        return false;
+    }
+    std::string url = base_url;
+    while (!url.empty() && url.back() == '/')
+        url.pop_back();
+
+    HttpResponse r = http_request(url + path,
+                                  {{"OCS-APIRequest", "true"},
+                                   {"Accept", "application/json"},
+                                   {"Authorization", "Basic " + base64(user + ":" + app_pass)}},
+                                  "", max_body);
+    if (!r.ok)
+        error = r.error;
+    else if (r.status == 401)
+        error = "Inloggen mislukt";
+    else if (r.status == 404)
+        error = "App niet gevonden";
+    else if (r.status != 200)
+        error = "HTTP " + std::to_string(r.status);
+    else
+    {
+        body = std::move(r.body);
+        return true;
+    }
+    ESP_LOGW(TAG, "Nextcloud %s: %s", path.c_str(), error.c_str());
+    return false;
+}
 
 CountInfo talk_unread(const std::string &base_url, const std::string &user, const std::string &app_pass)
 {
     CountInfo info;
-    if (base_url.empty() || user.empty())
-    {
-        info.error = "Niet ingesteld";
+    std::string body;
+    if (!nc_get(base_url, user, app_pass, "/ocs/v2.php/apps/spreed/api/v4/room?noStatusUpdate=1", 1024 * 1024, body,
+                info.error))
         return info;
-    }
-
-    std::string url = base_url;
-    while (!url.empty() && url.back() == '/')
-        url.pop_back();
-    url += "/ocs/v2.php/apps/spreed/api/v4/room?noStatusUpdate=1";
-
-    HttpResponse r = http_request(url,
-                                  {{"OCS-APIRequest", "true"},
-                                   {"Accept", "application/json"},
-                                   {"Authorization", "Basic " + base64(user + ":" + app_pass)}},
-                                  "", 1024 * 1024);
-    if (!r.ok)
-    {
-        info.error = r.error;
-        return info;
-    }
-    if (r.status == 401)
-    {
-        info.error = "Inloggen mislukt";
-        return info;
-    }
-    if (r.status != 200)
-    {
-        info.error = "HTTP " + std::to_string(r.status);
-        return info;
-    }
 
     // Elk gesprek heeft "unreadMessages":N
     size_t from = 0, at = 0;
     long n;
-    while ((n = json_number(r.body, "unreadMessages", from, &at)) >= 0)
+    while ((n = json_number(body, "unreadMessages", from, &at)) >= 0)
     {
         info.count += n;
         if (n > 0)
@@ -399,6 +430,51 @@ CountInfo talk_unread(const std::string &base_url, const std::string &user, cons
         from = at + 1;
     }
     info.ok = true;
+    return info;
+}
+
+CountInfo nc_mail_unread(const std::string &base_url, const std::string &user, const std::string &app_pass)
+{
+    CountInfo info;
+    std::string body;
+    if (!nc_get(base_url, user, app_pass, "/index.php/apps/mail/api/accounts", 256 * 1024, body, info.error))
+        return info;
+
+    // Alle accounts ("accountId":N, kan vaker voorkomen bij aliassen)
+    std::vector<long> accounts;
+    size_t from = 0, at = 0;
+    long id;
+    while ((id = json_number(body, "accountId", from, &at)) >= 0)
+    {
+        bool known = false;
+        for (long a : accounts)
+            known |= a == id;
+        if (!known)
+            accounts.push_back(id);
+        from = at + 1;
+    }
+    if (accounts.empty())
+    {
+        info.error = "Geen mailaccount";
+        return info;
+    }
+
+    // Per account de map INBOX; "unread" komt in hetzelfde object na "name"
+    for (long a : accounts)
+    {
+        if (!nc_get(base_url, user, app_pass, "/index.php/apps/mail/api/mailboxes?accountId=" + std::to_string(a),
+                    512 * 1024, body, info.error))
+            return info;
+        size_t name_at = body.find("\"name\":\"INBOX\"");
+        if (name_at == std::string::npos)
+            continue;
+        long unread = json_number(body, "unread", name_at);
+        if (unread > 0)
+            info.count += unread;
+        info.ok = true;
+    }
+    if (!info.ok)
+        info.error = "Geen inbox gevonden";
     return info;
 }
 

@@ -217,7 +217,11 @@ static void update_personal(bool screen_on)
         RainInfo rain = rain_fetch(s_settings.work_loc);
         ui_set_rain(rain, rain_summary(rain));
         ui_refresh_now();
-        ui_set_mail(mail_unread(s_settings.imap_host, s_settings.imap_port, s_settings.imap_user, s_settings.imap_pass));
+        // Mail via Nextcloud, tenzij er een eigen IMAP-server is ingevuld
+        if (!s_settings.imap_host.empty())
+            ui_set_mail(mail_unread(s_settings.imap_host, s_settings.imap_port, s_settings.imap_user, s_settings.imap_pass));
+        else
+            ui_set_mail(nc_mail_unread(s_settings.nc_url, s_settings.nc_user, s_settings.nc_pass));
         ui_refresh_now();
         ui_set_talk(talk_unread(s_settings.nc_url, s_settings.nc_user, s_settings.nc_pass));
         ui_refresh_now();
