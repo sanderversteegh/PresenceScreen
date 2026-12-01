@@ -12,6 +12,18 @@ struct Settings
     // Mag over middernacht heen lopen. Gelijke tijden = scherm altijd aan.
     int screen_off_min = 19 * 60;
     int screen_on_min = 7 * 60;
+
+    // Persoonlijke pagina (alles optioneel; leeg = niet tonen)
+    std::string work_loc;    // kantoor "lat,lon": Buienradar en begin van de route
+    std::string home_loc;    // thuis "lat,lon": einde van de route
+    std::string maps_key;    // Google Maps API-sleutel (Routes API, reistijd)
+    std::string imap_host;
+    int imap_port = 993;
+    std::string imap_user;
+    std::string imap_pass;
+    std::string nc_url;      // Nextcloud, bijv. https://cloud.example.nl
+    std::string nc_user;
+    std::string nc_pass;     // app-wachtwoord
 };
 
 // true als het scherm op dit moment (minuten na middernacht) uit moet staan
@@ -28,3 +40,8 @@ bool settings_load(Settings &out);
 
 // Slaat de instellingen op in NVS (bijv. vanuit het instelportaal).
 bool settings_save(const Settings &s);
+
+// Starttijd van de werkdag (eerste aanraking): datum als JJJJMMDD en minuten na middernacht.
+// Geeft false terug als er niets is opgeslagen.
+bool workday_load(int &date, int &start_min);
+void workday_save(int date, int start_min);

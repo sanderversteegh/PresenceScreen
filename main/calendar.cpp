@@ -518,7 +518,13 @@ CalResult calendar_fetch(const char *url, const char *match)
 
     IcsParser parser;
     parser.match_lc = to_lower(match);
-    parser.now = time(nullptr);
+    // Vanaf middernacht: afspraken van vandaag blijven staan, ook als ze al voorbij zijn
+    time_t now = time(nullptr);
+    struct tm midnight;
+    localtime_r(&now, &midnight);
+    midnight.tm_hour = midnight.tm_min = midnight.tm_sec = 0;
+    midnight.tm_isdst = -1;
+    parser.now = mktime(&midnight);
 
     esp_http_client_config_t cfg = {};
     cfg.url = url;

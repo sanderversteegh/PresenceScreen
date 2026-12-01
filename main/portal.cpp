@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <atomic>
 #include <string>
@@ -19,6 +20,7 @@
 #include "lwip/sockets.h"
 
 #include "net.h"
+#include "services.h"
 #include "ota.h"
 #include "ui.h"
 
@@ -124,6 +126,7 @@ static const char *PAGE_HEAD =
     "small{display:block;margin-top:4px;color:#64748b;font-size:12px}"
     "button{margin-top:26px;width:100%;padding:14px;border:0;border-radius:10px;background:#38bdf8;"
     "color:#0f172a;font-size:16px;font-weight:600}"
+    "h2{font-size:17px;margin:34px 0 0;padding-top:18px;border-top:1px solid #1e293b}"
     ".err{background:#450a0a;color:#fca5a5;padding:10px 12px;border-radius:10px;font-size:14px}"
     "footer{margin-top:28px;color:#475569;font-size:12px}"
     "</style></head><body><main>";
@@ -180,6 +183,44 @@ static std::string form_page(const std::string &error, const std::string &ssid)
          "<label for=\"on\">Scherm weer aan om</label>"
          "<input id=\"on\" name=\"on\" type=\"time\" required value=\"" + format_time(s_current.screen_on_min) + "\">"
          "<small>Twee dezelfde tijden = scherm altijd aan.</small>";
+
+    auto text_field = [&h](const char *id, const char *label, const std::string &value, const char *type,
+                           const char *placeholder, const char *hint)
+    {
+        h += std::string("<label for=\"") + id + "\">" + label + "</label><input id=\"" + id + "\" name=\"" + id +
+             "\" type=\"" + type + "\" autocomplete=\"off\" placeholder=\"" + placeholder + "\" value=\"" +
+             html_escape(value) + "\">";
+        if (hint && *hint)
+            h += std::string("<small>") + hint + "</small>";
+    };
+    // Geheimen worden nooit teruggestuurd naar de pagina; leeg laten = huidige waarde houden
+    auto secret_field = [&h](const char *id, const char *label, const std::string &current)
+    {
+        h += std::string("<label for=\"") + id + "\">" + label + "</label><input id=\"" + id + "\" name=\"" + id +
+             "\" type=\"password\" autocomplete=\"off\">";
+        if (!current.empty())
+            h += "<small>Leeg laten = huidige houden. Een spatie invullen = wissen.</small>";
+    };
+
+    h += "<h2>Persoonlijke pagina</h2><p>Alles is optioneel. Locaties als breedtegraad,lengtegraad "
+         "(in Google Maps: rechtsklik op de plek en klik op de co&ouml;rdinaten om ze te kopi&euml;ren).</p>";
+    text_field("work", "Kantoor (Buienradar en vertrekpunt)", s_current.work_loc, "text", "52.0907,5.1214", "");
+    text_field("home", "Thuis (bestemming reistijd)", s_current.home_loc, "text", "52.3676,4.9041", "");
+    secret_field("maps_key", "Google Maps API-sleutel (reistijd met files)", s_current.maps_key);
+    h += "<small>Google Cloud Console: zet de Routes API aan en maak een API-sleutel. "
+         "Beperk de sleutel tot de Routes API.</small>";
+
+    h += "<h2>Mail (IMAP)</h2>";
+    text_field("imap_host", "IMAP-server", s_current.imap_host, "text", "imap.example.nl", "Alleen versleuteld (TLS).");
+    text_field("imap_port", "Poort", std::to_string(s_current.imap_port), "number", "993", "");
+    text_field("imap_user", "Gebruikersnaam", s_current.imap_user, "text", "", "");
+    secret_field("imap_pass", "Wachtwoord", s_current.imap_pass);
+
+    h += "<h2>Nextcloud Talk</h2>";
+    text_field("nc_url", "Nextcloud-adres", s_current.nc_url, "url", "https://cloud.example.nl", "");
+    text_field("nc_user", "Gebruikersnaam", s_current.nc_user, "text", "", "");
+    secret_field("nc_pass", "App-wachtwoord", s_current.nc_pass);
+    h += "<small>Maak in Nextcloud een app-wachtwoord aan via Instellingen &rarr; Beveiliging.</small>";
 
     h += "<button type=\"submit\">Opslaan en herstarten</button></form>";
     h += std::string("<footer>Firmware ") + ota_current_version() + "</footer>";
@@ -253,9 +294,26 @@ static std::string form_field(const std::string &body, const char *key)
     return "";
 }
 
+static std::string trim(std::string s)
+{
+    while (!s.empty() && isspace((unsigned char)s.back()))
+        s.pop_back();
+    while (!s.empty() && isspace((unsigned char)s.front()))
+        s.erase(0, 1);
+    return s;
+}
+
+// Geheim veld: leeg = huidige houden, alleen spaties = wissen
+static std::string secret_value(const std::string &raw, const std::string &current)
+{
+    if (raw.empty())
+        return current;
+    return trim(raw);
+}
+
 static esp_err_t save_post(httpd_req_t *req)
 {
-    if (req->content_len > 2048)
+    if (req->content_len > 4096)
     {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Te groot");
         return ESP_FAIL;
@@ -307,6 +365,24 @@ static esp_err_t save_post(httpd_req_t *req)
     s.calendar_url = ics;
     s.screen_off_min = screen_off;
     s.screen_on_min = screen_on;
+
+    s.work_loc = trim(form_field(body, "work"));
+    s.home_loc = trim(form_field(body, "home"));
+    if ((!s.work_loc.empty() && !location_valid(s.work_loc)) || (!s.home_loc.empty() && !location_valid(s.home_loc)))
+        return send_html(req, form_page("Vul locaties in als breedtegraad,lengtegraad, bijv. 52.0907,5.1214", ssid));
+    s.maps_key = secret_value(form_field(body, "maps_key"), s_current.maps_key);
+
+    s.imap_host = trim(form_field(body, "imap_host"));
+    int port = atoi(form_field(body, "imap_port").c_str());
+    s.imap_port = port > 0 && port < 65536 ? port : 993;
+    s.imap_user = trim(form_field(body, "imap_user"));
+    s.imap_pass = secret_value(form_field(body, "imap_pass"), s_current.imap_pass);
+
+    s.nc_url = trim(form_field(body, "nc_url"));
+    if (!s.nc_url.empty() && s.nc_url.rfind("https://", 0) != 0)
+        return send_html(req, form_page("Het Nextcloud-adres moet beginnen met https://", ssid));
+    s.nc_user = trim(form_field(body, "nc_user"));
+    s.nc_pass = secret_value(form_field(body, "nc_pass"), s_current.nc_pass);
     if (!settings_save(s))
         return send_html(req, form_page("Opslaan mislukt, probeer het opnieuw.", ssid));
 
